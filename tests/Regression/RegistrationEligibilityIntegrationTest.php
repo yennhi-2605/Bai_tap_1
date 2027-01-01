@@ -67,7 +67,6 @@ class RegistrationEligibilityIntegrationTest extends TestCase
             'TC_RE_28: Trùng lịch + thiếu tiên quyết' => [12, 3, $lichDaDangKy, $giaoMotPhan, [101], [], false, 'REG_SCHEDULE_CONFLICT', null],
         ];
     }
-
     #[DataProvider('duLieuDangKyHocPhan')]
     public function test_kiem_tra_dieu_kien_dang_ky_hoc_phan(
         int $tinChiHienTai,
