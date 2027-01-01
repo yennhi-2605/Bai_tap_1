@@ -10,36 +10,31 @@ class CreditLoadPolicyTest extends TestCase
 {
     public static function creditCases(): array
     {
-        return [
-            // CL-01
-            'ordinary accepted registration' => [12, 3, true, null, 15],
-            'ordinary rejected registration' => [28, 5, false, 'REG_CREDIT_LIMIT', 33],
-            'CL-02 can duoi hop le' => [0, 1, true, null, 1],
-            'CL-03 tong bang 29' => [26, 3, true, null, 29],
-            'CL-04 tong bang 30' => [27, 3, true, null, 30],
-            'CL-05 tong bang 31' => [28, 3, false, 'REG_CREDIT_LIMIT', 31],
-            'CL-06 vuot xa gioi han' => [28, 10, false, 'REG_CREDIT_LIMIT', 38],
-            'CL-07 current am' => [-1, 3, false, 'REG_CREDIT_INPUT', null],
-            'CL-08 requested bang 0' => [12, 0, false, 'REG_CREDIT_INPUT', null],
-            'CL-09 requested am' => [12, -3, false, 'REG_CREDIT_INPUT', null],
+                return [
+            'Mẫu: được đăng ký' => [12, 3, null],
+            'Mẫu: bị từ chối' => [28, 5, 'REG_CREDIT_LIMIT'],
+            'CL_01 Tổng trong giới hạn' => [12, 3, null],
+            'CL_02 Tổng bằng 29' => [26, 3, null],
+            'CL_03 Tổng bằng 30' => [27, 3, null],
+            'CL_04 Tổng bằng 31' => [28, 3, 'REG_CREDIT_LIMIT'],
+            'CL_05 Tín chỉ hiện tại âm' => [-1, 3, 'REG_CREDIT_INPUT'],
+            'CL_06 Tín chỉ hiện tại bằng 0' => [0, 3, null],
+            'CL_07 Tín chỉ hiện tại bằng 1' => [1, 3, null],
+            'CL_08 Tín chỉ thêm âm' => [12, -1, 'REG_CREDIT_INPUT'],
+            'CL_09 Tín chỉ thêm bằng 0' => [12, 0, 'REG_CREDIT_INPUT'],
+            'CL_10 Tín chỉ thêm bằng 1' => [12, 1, null],
+            'CL_11 Đầu vào sai và vượt giới hạn' => [-1, 40, 'REG_CREDIT_INPUT'],
         ];
     }
 
     #[DataProvider('creditCases')]
-    public function test_it_evaluates_sample_credit_cases(
-        int $current,
-        int $requested,
-        bool $allowed,
-        ?string $code,
-        ?int $total,
-    ): void {
+    public function test_it_evaluates_sample_credit_cases(int $current, int $requested, ?string $code): void
+    {
         $result = (new CreditLoadPolicy)->evaluate($current, $requested);
 
-        $this->assertSame($allowed, $result['allowed']);
+        $this->assertSame($code === null, $result['allowed']);
         $this->assertSame($code, $result['code']);
-        if ($total !== null) {
-            $this->assertSame($total, $result['total_credits']);
-        }
+        $this->assertSame($current + $requested, $result['total_credits']);
         $this->assertSame(30, $result['max_credits']);
     }
 }
