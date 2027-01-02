@@ -2,136 +2,133 @@
 
 namespace Tests\Automation_Bai3;
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\Student;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Tests\TestCase;
 
-class PasswordAutomationTest extends TestCase
+/** TC_PW_01 đến TC_PW_19 */
+class PasswordAutomationTest extends Bai3TestCase
 {
-    use RefreshDatabase;
-
-    private function makeUser(string $plain = 'OldPass1'): User
+    private function change(Student $student, string $current, string $new, ?string $confirm = null)
     {
-        return User::factory()->create([
-            'email' => 'pw_' . uniqid() . '@uni.edu.vn',
-            'password' => Hash::make($plain),
-        ]);
-    }
-
-    private function sendPasswordChange(User $user, string $current, string $new, string $confirm)
-    {
-        return $this->actingAs($user)->put('/profile/password', [
+        return $this->actingAs($student->user)->from('/profile')->put('/profile/password', [
             'current_password' => $current,
             'password' => $new,
-            'password_confirmation' => $confirm,
+            'password_confirmation' => $confirm ?? $new,
         ]);
     }
 
-    public function test_tc_pw_01_wrong_current_password(): void
+    private function assertPassword(string $plain, Student $student): void
     {
-        $user = $this->makeUser('OldPass1');
-        $res = $this->sendPasswordChange($user, 'Wrong123', 'NewPass1', 'NewPass1');
-
-        $this->assertContains($res->getStatusCode(), [302, 422]);
-        $this->assertTrue(Hash::check('OldPass1', $user->fresh()->password));
+        $this->assertTrue(Hash::check($plain, $student->user->fresh()->password), 'Mật khẩu đang lưu không đúng');
     }
 
-    public function test_tc_pw_02_empty_current_password(): void
+    public function test_TC_PW_01_sai_mat_khau_hien_tai(): void
     {
-        $user = $this->makeUser('OldPass1');
-        $res = $this->sendPasswordChange($user, '', 'NewPass1', 'NewPass1');
-
-        $this->assertContains($res->getStatusCode(), [302, 422]);
-        $this->assertTrue(Hash::check('OldPass1', $user->fresh()->password));
+        $a = $this->makeStudent();
+        $this->change($a, 'Wrong123', 'NewPass1')->assertSessionHasErrors('current_password');
+        $this->assertPassword(self::PASSWORD, $a);
     }
 
-    #[DataProvider('passwordPolicyProvider')]
-    public function test_tc_pw_03_to_13_password_rules(string $tcId, string $new, string $confirm, bool $shouldPass): void
+    public function test_TC_PW_02_bo_trong_mat_khau_hien_tai(): void
     {
-        $user = $this->makeUser('OldPass1');
-        $res = $this->sendPasswordChange($user, 'OldPass1', $new, $confirm);
-        $fresh = $user->fresh();
-
-        if ($shouldPass) {
-            $this->assertContains($res->getStatusCode(), [200, 302], "Failed {$tcId}");
-            $this->assertTrue(Hash::check($new, $fresh->password), "Failed {$tcId}");
-        } else {
-            $this->assertContains($res->getStatusCode(), [302, 422], "Failed {$tcId}");
-            $this->assertTrue(Hash::check('OldPass1', $fresh->password), "Failed {$tcId}");
-        }
+        $a = $this->makeStudent();
+        $this->change($a, '', 'NewPass1')->assertSessionHasErrors('current_password');
+        $this->assertPassword(self::PASSWORD, $a);
     }
 
-    public static function passwordPolicyProvider(): array
+    #[DataProvider('validPasswords')]
+    public function test_mat_khau_moi_hop_le(string $new): void
+    {
+        $a = $this->makeStudent();
+        $this->change($a, self::PASSWORD, $new)->assertSessionHasNoErrors();
+        $this->assertPassword($new, $a);
+    }
+
+    public static function validPasswords(): array
     {
         return [
-            ['TC_PW_03', 'Abc1234', 'Abc1234', false],
-            ['TC_PW_04', 'Abc12345', 'Abc12345', true],
-            ['TC_PW_05', 'Abc123456', 'Abc123456', true],
-            ['TC_PW_06', str_repeat('a', 62) . '1', str_repeat('a', 62) . '1', true],
-            ['TC_PW_07', str_repeat('a', 63) . '1', str_repeat('a', 63) . '1', true],
-            ['TC_PW_08', str_repeat('a', 64) . '1', str_repeat('a', 64) . '1', false],
-            ['TC_PW_09', 'Abcdefgh', 'Abcdefgh', false],
-            ['TC_PW_10', '12345678', '12345678', false],
-            ['TC_PW_11', 'NewPass1', 'NewPass2', false],
-            ['TC_PW_12', 'NewPass1', 'newPass1', false],
-            ['TC_PW_13', 'OldPass1', 'OldPass1', false],
+            'TC_PW_04' => ['Abc12345'],
+            'TC_PW_05' => ['Abc123456'],
+            'TC_PW_06' => [str_repeat('a', 62).'1'],
+            'TC_PW_07' => [str_repeat('a', 63).'1'],
         ];
     }
 
-    public function test_tc_pw_14_password_inputs_masked(): void
+    #[DataProvider('invalidPasswords')]
+    public function test_mat_khau_moi_khong_hop_le(string $new, ?string $confirm = null): void
     {
-        $user = $this->makeUser('OldPass1');
-        $res = $this->actingAs($user)->get('/profile');
-        $res->assertOk();
-        $res->assertSee('type="password"', false);
+        $a = $this->makeStudent();
+        $this->change($a, self::PASSWORD, $new, $confirm)->assertSessionHasErrors('password');
+        $this->assertPassword(self::PASSWORD, $a);
     }
 
-    public function test_tc_pw_15_password_stored_as_hash(): void
+    public static function invalidPasswords(): array
     {
-        $user = $this->makeUser('OldPass1');
-        $this->sendPasswordChange($user, 'OldPass1', 'NewPass1', 'NewPass1');
-
-        $fresh = $user->fresh();
-        $this->assertNotSame('NewPass1', $fresh->password);
-        $this->assertTrue(Hash::check('NewPass1', $fresh->password));
+        return [
+            'TC_PW_03' => ['Abc1234'],
+            'TC_PW_08' => [str_repeat('a', 64).'1'],
+            'TC_PW_09' => ['Abcdefgh'],
+            'TC_PW_10' => ['12345678'],
+            'TC_PW_11' => ['NewPass1', 'NewPass2'],
+            'TC_PW_12' => ['NewPass1', 'newPass1'],
+            'TC_PW_13' => [self::PASSWORD],
+        ];
     }
 
-    public function test_tc_pw_16_current_session_kept(): void
+    public function test_TC_PW_14_o_mat_khau_che_ky_tu(): void
     {
-        $user = $this->makeUser('OldPass1');
-        $this->sendPasswordChange($user, 'OldPass1', 'NewPass1', 'NewPass1');
-
-        $this->actingAs($user->fresh())->get('/profile')->assertOk();
+        $html = $this->actingAs($this->makeStudent()->user)->get('/profile')->assertOk()->getContent();
+        foreach (['current_password', 'password', 'password_confirmation'] as $name) {
+            $this->assertStringContainsString('type="password" name="'.$name.'"', $html);
+        }
     }
 
-    public function test_tc_pw_17_other_sessions_logout_note(): void
+    public function test_TC_PW_15_luu_dang_bam(): void
     {
-        $this->markTestIncomplete('TC_PW_17: cần kiểm tra đa phiên trình duyệt / session store.');
+        $a = $this->makeStudent();
+        $this->change($a, self::PASSWORD, 'NewPass1')->assertSessionHasNoErrors();
+        $this->assertNotSame('NewPass1', $a->user->fresh()->password);
+        $this->assertPassword('NewPass1', $a);
     }
 
-    public function test_tc_pw_18_old_password_rejected_after_change(): void
+    public function test_TC_PW_16_giu_phien_hien_tai(): void
     {
-        $user = $this->makeUser('OldPass1');
-        $this->sendPasswordChange($user, 'OldPass1', 'NewPass1', 'NewPass1');
+        $a = $this->makeStudent();
+        $this->change($a, self::PASSWORD, 'NewPass1')->assertSessionHasNoErrors();
+        $this->assertAuthenticated();
+        $this->get('/profile')->assertOk();
+    }
 
-        $res = $this->post('/login', [
-            'email' => $user->email,
-            'password' => 'OldPass1',
+    /** Giả lập phiên thứ hai bằng một dòng trong bảng sessions. */
+    public function test_TC_PW_17_ket_thuc_phien_khac(): void
+    {
+        $a = $this->makeStudent();
+        DB::table('sessions')->insert([
+            'id' => 'phien-khac', 'user_id' => $a->user_id, 'payload' => '', 'last_activity' => time(),
         ]);
-        $this->assertNotSame(200, $res->getStatusCode());
+        $this->change($a, self::PASSWORD, 'NewPass1')->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('sessions', ['id' => 'phien-khac']);
     }
 
-    public function test_tc_pw_19_new_password_works(): void
+    private function loginAfterChange(string $password): void
     {
-        $user = $this->makeUser('OldPass1');
-        $this->sendPasswordChange($user, 'OldPass1', 'NewPass1', 'NewPass1');
+        $a = $this->makeStudent();
+        $this->change($a, self::PASSWORD, 'NewPass1')->assertSessionHasNoErrors();
+        $this->app['auth']->guard()->logout();
+        $this->post('/login', ['login' => $a->user->username, 'password' => $password]);
+    }
 
-        $res = $this->post('/login', [
-            'email' => $user->email,
-            'password' => 'NewPass1',
-        ]);
-        $this->assertContains($res->getStatusCode(), [200, 302]);
+    public function test_TC_PW_18_mat_khau_cu_het_hieu_luc(): void
+    {
+        $this->loginAfterChange(self::PASSWORD);
+        $this->assertGuest();
+    }
+
+    public function test_TC_PW_19_mat_khau_moi_dung_duoc(): void
+    {
+        $this->loginAfterChange('NewPass1');
+        $this->assertAuthenticated();
     }
 }
